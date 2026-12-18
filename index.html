@@ -102,6 +102,9 @@ textarea{width:100%;min-height:70px;border:1px solid var(--hair);border-radius:1
 
 .slideimg{display:block;width:100%;height:auto;background:#fff}
 
+.chip.file{border-style:dashed;border-color:var(--teal);color:var(--ink)}
+.meta .filetag{color:var(--ink);border-bottom:1px dashed var(--hair)}
+
 </style>
 </head>
 <body>
@@ -123,6 +126,7 @@ textarea{width:100%;min-height:70px;border:1px solid var(--hair);border-radius:1
     s.chapters.forEach(function (ch) {
       var start = flat.length;
       ch.qs.forEach(function (q) { flat.push(q); });
+      (ch.fq || []).forEach(function (q) { flat.push(q); });
       ranges.push({ n: ch.n, start: start, end: flat.length });
     });
     FLAT[s.key] = flat; RANGE[s.key] = ranges;
@@ -184,6 +188,16 @@ textarea{width:100%;min-height:70px;border:1px solid var(--hair);border-radius:1
     return h;
   }
 
+  function provName(p) { return ['Past paper', 'Mock exam', 'Exam-style', 'My file'][p] || 'Exam-style'; }
+  function provCls(p) { return p === 0 ? 'past' : p === 1 ? 'mock' : p === 3 ? 'file' : ''; }
+  function provLine(p) {
+    return [
+      'This question came from a past paper. The paper is named in the source line.',
+      'This question came from a mock exam written in the paper\u2019s pattern.',
+      'No past paper behind this one. It is written in the exam\u2019s pattern.',
+      'This question came from a file you sent, not from the papers. The file is named in the source line.'
+    ][p] || '';
+  }
   function esc(x) { return String(x == null ? '' : x).replace(/[&<>"]/g, function (c) { return ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]; }); }
   function range(k, n) { var r = RANGE[k].filter(function (x) { return x.n === n; })[0]; return r || { n: n, start: 0, end: 0 }; }
   function chapter(k, n) { var c = byKey[k].chapters.filter(function (x) { return x.n === n; })[0]; return c || byKey[k].chapters[0]; }
@@ -429,8 +443,24 @@ textarea{width:100%;min-height:70px;border:1px solid var(--hair);border-radius:1
       var dn = doneIn(k, ch.n), tot = range(k, ch.n).end - range(k, ch.n).start, ms = missedIn(k, ch.n);
       h += '<a class="link" href="#/questions/' + k + '/' + ch.n + '"><div class="row"><span class="name">' + esc(ch.t) + '</span><span class="sub mono">' + dn + '/' + tot + '</span></div>'
         + '<div class="meta"><span>' + (ch.asked > 0 ? ch.asked + ' past-paper questions' : 'not in the papers I hold') + '</span>'
+        + (ch.fq && ch.fq.length ? '<span class="filetag">' + ch.fq.length + ' from my file</span>' : '')
         + (ms ? '<span style="color:var(--red)">' + ms + ' wrong</span>' : '') + '<span>' + pct(dn, tot) + '%</span></div>'
         + '<div class="bar"><i style="width:' + pct(dn, tot) + '%"></i></div></a>';
+    });
+    if (s.unfiled && s.unfiled.length) {
+      h += '<a class="link" href="#/unfiled/' + k + '"><div class="row"><span class="name">Questions with no lecture yet</span><span class="sub mono">' + s.unfiled.length + '</span></div>'
+        + '<div class="meta"><span>From your files, filed nowhere until the lecture is clear</span></div></a>';
+    }
+    return h;
+  }
+
+  function unfiledView(k) {
+    var s = byKey[k], list = s.unfiled || [];
+    var h = top('questions') + '<nav class="crumb"><a href="#/questions">Questions</a> / <a href="#/questions/' + k + '">' + esc(s.name) + '</a></nav>'
+      + '<h1>No lecture yet</h1><div class="hero">' + list.length + ' questions from your files whose lecture I could not identify. They stay here rather than being guessed into a lecture.</div>';
+    list.forEach(function (q) {
+      h += '<div class="card"><div class="sub">' + esc(q.pl || 'your file') + '</div><div style="margin:4px 0">' + esc(q.s) + '</div>'
+        + '<div class="small" style="color:var(--teal)">' + (q.a || '').toUpperCase() + ' — ' + esc((q.o.filter(function (o) { return o.k.toUpperCase() === (q.a || '').toUpperCase(); })[0] || {}).x) + '</div></div>';
     });
     return h;
   }
@@ -459,7 +489,7 @@ textarea{width:100%;min-height:70px;border:1px solid var(--hair);border-radius:1
     if (voice.on) h += '<div class="vbar"><span id="vdot" class="vdot' + (voice.listening ? ' live' : '') + '"></span><span id="vstat">' + esc(voice.status || 'Hands-free') + '</span><button class="vstop" style="margin-left:8px" onclick="VOICE.read()">Read</button><button class="vstop" onclick="VOICE.stop()">End</button></div>';
     h += '<div class="row" style="font-size:12px;color:var(--ink2)"><span>' + esc(s.sub) + '</span><span class="mono">' + (s.idx + 1) + ' / ' + s.items.length + '</span></div>'
       + '<div class="prog"><i style="width:' + pct(s.idx, Math.max(1, s.items.length)) + '%"></i></div>';
-    h += '<div class="row"><span class="sub">' + esc(ch.t) + '</span><span class="chip ' + (q.p === 0 ? 'past' : q.p === 1 ? 'mock' : '') + '">' + ['Past paper', 'Mock exam', 'Exam-style'][q.p] + ' · ' + esc(q.pl) + '</span></div>';
+    h += '<div class="row"><span class="sub">' + esc(ch.t) + '</span><span class="chip ' + provCls(q.p) + '">' + provName(q.p) + ' · ' + esc(q.pl) + '</span></div>';
     h += '<p class="q">' + esc(q.s) + '</p>';
     if (/\[Original Tracing\]|shown below|shown here|the tracing|the figure|the photograph|examine the/i.test(q.s + ' ' + (q.g || ''))) {
       h += '<div class="warn">This one is built on a figure. The tracing is in the slides, not in this file — the slide reference is under the answer.</div>';
@@ -473,7 +503,7 @@ textarea{width:100%;min-height:70px;border:1px solid var(--hair);border-radius:1
       var right = s.pick.toUpperCase() === ans;
       h += '<div class="fb ' + (right ? 'right' : 'wrong') + '"><h3>' + (right ? 'Right.' : 'Wrong. The answer is ' + ans + '.') + '</h3><p>' + esc(q.e) + '</p>'
         + (q.r ? '<div class="small">' + esc(q.r) + '</div>' : '')
-        + '<div class="small" style="margin-top:8px">' + ['This question came from a past paper. The paper is named in the source line.', 'This question came from a mock exam written in the paper\u2019s pattern.', 'No past paper behind this one. It is written in the exam\u2019s pattern.'][q.p] + ' Source line: ' + esc(q.g || '—') + '</div>';
+        + '<div class="small" style="margin-top:8px">' + provLine(q.p) + ' Source line: ' + esc(q.g || '—') + '</div>';
       h += slideBlock(it.k, q.r, chapterOf(it.k, it.i).t);
       if (!right) {
         h += '<div style="margin-top:10px"><div class="small">What you picked</div><div>' + esc((q.o.filter(function (o) { return o.k === s.pick; })[0] || {}).x) + '</div>'
@@ -672,6 +702,7 @@ textarea{width:100%;min-height:70px;border:1px solid var(--hair);border-radius:1
     else if (p[0] === 'cases' && p.length === 1) html = casesHome();
     else if (p[0] === 'cases' && p.length === 2) html = casesSubject(p[1]);
     else if (p[0] === 'cases' && p.length >= 3) { caseCtx = csList(p[1])[+p[2]] || null; html = caseView(p[1], +p[2]); }
+    else if (p[0] === 'unfiled' && p.length >= 2) html = unfiledView(p[1]);
     else if (p[0] === 'wrong') html = wrongView();
     else if (p[0] === 'ten') html = tenView();
     else if (p[0] === 'exam') html = examView();
